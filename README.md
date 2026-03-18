@@ -27,6 +27,18 @@ This project speeds up lead discovery by:
 
 ---
 
+## Local verification status
+
+Validated in this workspace during the employment-readiness pass:
+
+- `python -m pip install -r requirements.txt` ✅
+- `python -m pip install -r requirements-dev.txt` ✅
+- `python -m pytest -q` ✅
+
+Proof artifact:
+
+- `docs/LOCAL_PROOF.md`
+
 ## Architecture (high level)
 
 **Seeds / Discovery** -> **Crawler** -> **Signal Extraction + Scoring** -> **DynamoDB** -> **Review Dashboard**
