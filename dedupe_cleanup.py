@@ -5,7 +5,6 @@ from urllib.parse import urlparse
 import boto3
 from boto3.dynamodb.conditions import Attr
 
-
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 LEADS_TABLE = os.getenv("LEADS_TABLE", "MusicLibraryLeads")
 DYNAMODB_ENDPOINT_URL = os.getenv("DYNAMODB_ENDPOINT_URL")
@@ -89,7 +88,7 @@ def main() -> None:
 
     now = utc_now_iso()
     skipped = 0
-    for dom, group in by_domain.items():
+    for _dom, group in by_domain.items():
         if len(group) < 2:
             continue
         winner = pick_winner(group)

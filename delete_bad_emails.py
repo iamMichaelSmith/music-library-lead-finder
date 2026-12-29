@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import boto3
 from boto3.dynamodb.conditions import Attr
 
-
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 LEADS_TABLE = os.getenv("LEADS_TABLE", "MusicLibraryLeads")
 DYNAMODB_ENDPOINT_URL = os.getenv("DYNAMODB_ENDPOINT_URL")

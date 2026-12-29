@@ -1,9 +1,10 @@
-import os
 import hashlib
-from datetime import datetime, timezone, timedelta
-from urllib.parse import urlparse
+import inspect
+import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import boto3
 from boto3.dynamodb.conditions import Attr
@@ -22,6 +23,7 @@ AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 LEADS_TABLE = os.getenv("LEADS_TABLE", "MusicLibraryLeads")
 DYNAMODB_ENDPOINT_URL = os.getenv("DYNAMODB_ENDPOINT_URL")
 DISABLE_PROXY = os.getenv("DASHBOARD_DISABLE_PROXY", "1").strip()
+
 
 def _disable_proxy_env() -> None:
     """Clear proxy vars so local AWS calls are not routed through broken system proxies."""
@@ -43,9 +45,11 @@ DASHBOARD_USERS = os.getenv("DASHBOARD_USERS", "").strip()
 DASHBOARD_SESSION_SECRET = os.getenv("DASHBOARD_SESSION_SECRET", "").strip()
 DASHBOARD_ROTATE_DAYS = int(os.getenv("DASHBOARD_ROTATE_DAYS", "5"))
 DASHBOARD_PAGE_LIMIT = int(os.getenv("DASHBOARD_PAGE_LIMIT", "100"))
+SAVED_REPLIES_URL = os.getenv("SAVED_REPLIES_URL", "").strip()
 
 if not DASHBOARD_SESSION_SECRET:
     raise RuntimeError("DASHBOARD_SESSION_SECRET is required for the dashboard.")
+
 
 def parse_users(raw: str) -> dict[str, str]:
     """Parse DASHBOARD_USERS in the format 'user:pass,user2:pass2'."""
@@ -64,6 +68,7 @@ def parse_users(raw: str) -> dict[str, str]:
         if user and pw:
             users[user] = pw
     return users
+
 
 USERS = parse_users(DASHBOARD_USERS)
 if not USERS:
@@ -85,14 +90,30 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
+
+def render_template(request: Request, name: str, context: dict[str, Any] | None = None):
+    """Render a template across Starlette TemplateResponse signature variants."""
+    context = dict(context or {})
+    params = list(inspect.signature(templates.TemplateResponse).parameters)
+    # Recent Starlette: (self), request, name, context, ...
+    # Older Starlette: (self), name, context, status_code, ...
+    if params and params[0] == "request":
+        return templates.TemplateResponse(request, name, context)
+    context.setdefault("request", request)
+    return templates.TemplateResponse(name, context)
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
 
 def now_iso() -> str:
     return utc_now().isoformat()
 
+
 def sha_id(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
 
 def normalize_netloc(netloc: str) -> str:
     host = (netloc or "").strip().lower()
@@ -100,16 +121,20 @@ def normalize_netloc(netloc: str) -> str:
         host = host[4:]
     return host
 
+
 def require_user(request: Request) -> str | None:
     """Return the authenticated username from session, if present."""
     return request.session.get("user")
+
 
 def scan_leads(limit: int, rotate_days: int) -> list[dict[str, Any]]:
     filter_expr = Attr("status").not_exists() | Attr("status").eq("new")
 
     if rotate_days > 0:
         cutoff = (utc_now() - timedelta(days=rotate_days)).isoformat()
-        filter_expr = filter_expr & (Attr("touched_at").not_exists() | Attr("touched_at").lt(cutoff))
+        filter_expr = filter_expr & (
+            Attr("touched_at").not_exists() | Attr("touched_at").lt(cutoff)
+        )
 
     items: list[dict[str, Any]] = []
     start_key = None
@@ -137,6 +162,7 @@ def scan_leads(limit: int, rotate_days: int) -> list[dict[str, Any]]:
     items.sort(key=lambda x: x.get("last_seen", ""), reverse=True)
     return items
 
+
 def update_lead(lead_id: str, updates: dict[str, Any], user: str):
     updates = {k: v for k, v in updates.items() if v is not None}
     updates["touched_at"] = now_iso()
@@ -158,6 +184,7 @@ def update_lead(lead_id: str, updates: dict[str, Any], user: str):
         ExpressionAttributeNames=expr_names,
         ExpressionAttributeValues=expr_values,
     )
+
 
 def upsert_domain_suppression(domain: str, source_lead_id: str, user: str):
     domain = normalize_netloc(domain)
@@ -187,28 +214,30 @@ def upsert_domain_suppression(domain: str, source_lead_id: str, user: str):
         },
     )
 
+
 @app.get("/login")
 def login_page(request: Request, error: str | None = None):
-    return templates.TemplateResponse(
-        "login.html",
-        {"request": request, "error": error},
-    )
+    return render_template(request, "login.html", {"error": error})
+
 
 @app.post("/login")
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
     user_key = (username or "").strip().lower()
     if USERS.get(user_key) != password:
-        return templates.TemplateResponse(
+        return render_template(
+            request,
             "login.html",
-            {"request": request, "error": "Invalid username or password"},
+            {"error": "Invalid username or password"},
         )
     request.session["user"] = user_key
     return RedirectResponse("/", status_code=302)
+
 
 @app.get("/logout")
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=302)
+
 
 @app.get("/")
 def dashboard(request: Request):
@@ -217,16 +246,18 @@ def dashboard(request: Request):
         return RedirectResponse("/login", status_code=302)
 
     items = scan_leads(DASHBOARD_PAGE_LIMIT, DASHBOARD_ROTATE_DAYS)
-    return templates.TemplateResponse(
+    return render_template(
+        request,
         "index.html",
         {
-            "request": request,
             "user": user,
             "leads": items,
             "rotate_days": DASHBOARD_ROTATE_DAYS,
             "page_limit": DASHBOARD_PAGE_LIMIT,
+            "saved_replies_url": SAVED_REPLIES_URL,
         },
     )
+
 
 @app.post("/lead/{lead_id}/note")
 def update_note(request: Request, lead_id: str, notes: str = Form("")):
@@ -235,6 +266,7 @@ def update_note(request: Request, lead_id: str, notes: str = Form("")):
         return RedirectResponse("/login", status_code=302)
     update_lead(lead_id, {"notes": notes.strip()}, user)
     return RedirectResponse("/", status_code=302)
+
 
 @app.post("/lead/{lead_id}/status")
 def update_status(request: Request, lead_id: str, status: str = Form(...), notes: str = Form("")):
