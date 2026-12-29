@@ -13,7 +13,9 @@
         <div class="meta">Rotate after {{ rotate_days }} days &middot; Page limit {{ page_limit }}</div>
       </div>
       <div class="user">
-        <a class="saved-replies" href="https://docs.google.com/document/d/1B2_b9mMoEsmBcko-h8k0k5d7mJZ0CX94iApiUP9lf4o/edit?usp=sharing" target="_blank" rel="noreferrer">(Saved replies)</a>
+        {% if saved_replies_url %}
+        <a class="saved-replies" href="{{ saved_replies_url }}" target="_blank" rel="noreferrer">(Saved replies)</a>
+        {% endif %}
         <span>Signed in as {{ user }}</span>
         <a class="logout" href="/logout">Logout</a>
       </div>

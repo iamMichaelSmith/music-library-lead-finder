@@ -1,6 +1,7 @@
 import socket
-import requests
 from urllib.parse import urlparse
+
+import requests
 
 IN_FILE = "seeds.txt"
 OUT_OK = "seeds_working.txt"
@@ -8,12 +9,14 @@ OUT_BAD = "seeds_failed.txt"
 
 TIMEOUT = 12
 
+
 def can_resolve(host: str) -> bool:
     try:
         socket.getaddrinfo(host, 443)
         return True
     except Exception:
         return False
+
 
 def check_url(url: str) -> tuple[bool, str]:
     try:
@@ -29,7 +32,7 @@ def check_url(url: str) -> tuple[bool, str]:
                 url,
                 allow_redirects=True,
                 timeout=TIMEOUT,
-                headers={"User-Agent": "StudioLeadbot/1.0"}
+                headers={"User-Agent": "StudioLeadbot/1.0"},
             )
             if r.status_code < 400:
                 return True, f"ok_{r.status_code}"
@@ -55,11 +58,12 @@ def check_url(url: str) -> tuple[bool, str]:
     except Exception as e:
         return False, f"error_{type(e).__name__}"
 
+
 def main():
     ok = []
     bad = []
 
-    with open(IN_FILE, "r", encoding="utf-8") as f:
+    with open(IN_FILE, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
@@ -82,6 +86,7 @@ def main():
     print("\nSaved:")
     print(f"  working -> {OUT_OK}")
     print(f"  failed  -> {OUT_BAD}")
+
 
 if __name__ == "__main__":
     main()

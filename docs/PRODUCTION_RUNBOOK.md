@@ -19,6 +19,7 @@ python -m venv .venv
 - `PAGES_TABLE`
 - `DASHBOARD_USERS`
 - `DASHBOARD_SESSION_SECRET`
+- `SAVED_REPLIES_URL` (optional; private notes link in UI)
 
 ## Run Crawler
 ```powershell

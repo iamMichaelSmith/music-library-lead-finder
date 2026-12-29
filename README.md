@@ -1,235 +1,141 @@
 # Music Library Lead Finder
 
-Local-first Python crawler + review dashboard for discovering music licensing library leads, extracting contact signals, and organizing results in DynamoDB for human review.
+Local-first Python crawler and review dashboard that finds music licensing library leads, extracts contact signals, and stores them in DynamoDB for human review — without sending outreach automatically.
 
-> **Important:** This project is a research and qualification tool. It does **not** automatically send outreach.
+## Problem
 
-## Why this project exists
+Manually hunting music libraries for licensing outreach is slow and inconsistent. This tool turns seed URLs (and optional search discovery) into structured lead records you can review, score, and act on from a small internal dashboard.
 
-Finding high-quality music library leads manually is slow and inconsistent.  
-This project speeds up lead discovery by:
+## Key features
 
-- Crawling targeted sites
-- Extracting contact signals (email / contact forms)
-- Scoring relevance
-- Storing structured lead records for review in a lightweight dashboard
+- Seed-based crawl with optional Brave / Serper / OpenAI discovery
+- Contact signal extraction (email, form, contact-page heuristics)
+- Library-relevance and role scoring with domain/page dedupe
+- DynamoDB persistence for leads and crawled pages
+- Authenticated FastAPI review dashboard (status, notes, domain suppression)
+- Optional SQS producer/worker mode for scale-out
+- Environment-driven config via `.env`
 
----
+## Tech stack
 
-## What this demonstrates (for employers)
+| Layer | Choice |
+| --- | --- |
+| Language | Python 3.10+ |
+| Crawl / parse | requests, BeautifulSoup |
+| Cloud | AWS DynamoDB, optional SQS (boto3) |
+| Dashboard | FastAPI, Uvicorn, Jinja2 |
+| Quality | pytest, ruff, black, GitHub Actions CI |
 
-- Python data-pipeline engineering
-- Web crawling + HTML parsing
-- Heuristic scoring and deduplication
-- AWS service integration (DynamoDB, optional SQS)
-- FastAPI dashboarding for internal ops tools
-- Config-driven architecture and testable utility functions
+## Architecture
 
----
-
-## Local verification status
-
-Validated in this workspace during the employment-readiness pass:
-
-- `python -m pip install -r requirements.txt` ✅
-- `python -m pip install -r requirements-dev.txt` ✅
-- `python -m pytest -q` ✅
-
-Proof artifact:
-
-- `docs/LOCAL_PROOF.md`
-
-## Architecture (high level)
-
-**Seeds / Discovery** -> **Crawler** -> **Signal Extraction + Scoring** -> **DynamoDB** -> **Review Dashboard**
-
-Optional scaling path: **Producer/Worker mode via SQS**
-
----
-
-## Features
-
-- Seed-based crawl with optional search-provider discovery
-- Contact signal extraction (email/form/link)
-- Basic lead relevance scoring
-- Domain and page-level dedupe behavior
-- DynamoDB persistence for leads/pages
-- Review dashboard with authentication
-- Optional queue-based scaling with SQS
-- Environment-driven configuration (`.env`)
-
----
-
-## Tech Stack
-
-- **Language:** Python 3.10+
-- **Core libs:** requests, BeautifulSoup, boto3, python-dotenv
-- **Dashboard:** FastAPI + Uvicorn + Jinja templates
-- **Storage:** AWS DynamoDB (or DynamoDB Local)
-- **Queue (optional):** AWS SQS
-- **Tests:** pytest
-
----
-
-## Repository Layout
-
-- `run.py` - main crawler pipeline entrypoint
-- `dashboard_app.py` - internal review dashboard
-- `tests/test_core.py` - baseline utility tests
-- `seeds.txt` - crawl seed URLs
-- `queries.txt` - optional discovery queries
-- `requirements.txt` - runtime dependencies
-
----
-
-## Quick Start (Windows PowerShell)
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env
-.\.venv\Scripts\python run.py
+```mermaid
+flowchart LR
+  seeds[seeds.txt] --> crawler
+  discovery[Discovery APIs] --> crawler
+  crawler[Crawler + extract] --> score[Filters + scoring]
+  score --> leads[(DynamoDB Leads)]
+  score --> pages[(DynamoDB Pages)]
+  score --> export[JSONL export]
+  leads --> dash[Review dashboard]
+  queue[SQS optional] -.-> crawler
 ```
 
-## Quick Start (Linux / Raspberry Pi)
+![Architecture diagram](docs/images/architecture.png)
+
+Source SVG: [`docs/images/architecture.svg`](docs/images/architecture.svg) · write-up: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+
+## Screenshots
+
+Login:
+
+![Dashboard login](docs/images/dashboard-login.png)
+
+Lead review queue (sample data):
+
+![Dashboard leads](docs/images/dashboard-leads.png)
+
+## Quick start
 
 ```bash
 python3 -m venv .venv
-./.venv/bin/pip install -r requirements.txt
-cp .env.example .env
-./.venv/bin/python run.py
+source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env        # Windows: copy .env.example .env
 ```
 
----
+Set at least `AWS_REGION`, `LEADS_TABLE`, `PAGES_TABLE`, and (for the dashboard) `DASHBOARD_USERS` + `DASHBOARD_SESSION_SECRET`.
 
-## Environment Configuration
+**Crawler (Raspberry Pi / Linux):**
 
-Start with `.env.example` and set at least:
-
-```env
-AWS_REGION=us-east-1
-LEADS_TABLE=MusicLibraryLeads
-PAGES_TABLE=MusicLibraryPages
-DASHBOARD_USERS=admin:change_me
-DASHBOARD_SESSION_SECRET=change_this_secret
+```bash
+python run.py
 ```
 
-Optional (discovery providers):
+**Dashboard:**
 
-```env
-DISCOVERY_ENABLED=1
-DISCOVERY_PROVIDERS=brave,serper
-BRAVE_API_KEY=your_key
-SERPER_API_KEY=your_key
+```bash
+uvicorn dashboard_app:app --host 127.0.0.1 --port 8001
 ```
 
-Optional (DynamoDB local):
+Open `http://127.0.0.1:8001`.
+
+Windows helpers: `run-local.ps1`, `run-dashboard.ps1`.
+
+### Optional DynamoDB Local
 
 ```env
 DYNAMODB_ENDPOINT_URL=http://localhost:8000
 ```
 
-Optional (queue mode / SQS):
+### Optional discovery / queue
 
-```env
-QUEUE_ENABLED=1
-QUEUE_MODE=producer   # producer | worker | local
-SQS_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/ACCOUNT/QUEUE
+See `.env.example` for `DISCOVERY_*`, search API keys, and `QUEUE_*` / `SQS_*` settings.
+
+## Usage
+
+1. Put target library URLs in `seeds.txt` (one per line).
+2. Tune crawl limits in `.env` (`MAX_PAGES_PER_RUN`, `SLEEP_BETWEEN_REQUESTS`, `LIBRARIES_ONLY`, etc.).
+3. Run `python run.py` — leads land in DynamoDB (and optional JSONL export).
+4. Review in the dashboard: mark **Reached out** or **Skip**, add notes.
+5. Optional: enable discovery providers or SQS producer/worker mode for broader / distributed runs.
+
+This is a research and qualification tool. Respect robots rules, site terms, and applicable law. Do not use it for spam or unauthorized scraping.
+
+## Package layout
+
+```
+leadfinder/           # crawler modules (config, crawl, scoring, discovery, …)
+run.py                # CLI entry + compatibility re-exports
+dashboard_app.py      # FastAPI review UI
+dashboard/            # templates + static assets
+tests/                # pytest suite
+docs/                 # architecture, runbook, images
+samples/              # sample lead JSONL for demos
 ```
 
----
+## Tests
 
-## Verification (clone-and-test checklist)
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check .
+black --check .
+```
 
-Use these steps to verify from a fresh pull:
+CI runs the same lint/format/test gate on Python 3.10–3.12 (see `.github/workflows/ci.yml`).
 
-1. **Install dependencies**
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\pip install -r requirements.txt
-   ```
+## What I built / learned
 
-2. **Configure environment**
-   ```powershell
-   copy .env.example .env
-   ```
-   Then set required values.
+- Split a monolithic crawler into focused modules (`config`, `crawl`, `scoring`, `discovery`, `storage`, `queue`) while keeping the same CLI and test surface via `run.py`
+- Wired heuristic lead scoring and contact extraction into a DynamoDB-backed review loop
+- Built a small authenticated ops dashboard for human-in-the-loop status and notes
+- Practiced config-driven AWS tooling that can run locally (including DynamoDB Local) or on a Raspberry Pi
 
-3. **Run unit tests**
-   ```powershell
-   .\.venv\Scripts\python -m pytest -q
-   ```
+## Docs
 
-4. **Smoke run crawler**
-   ```powershell
-   .\.venv\Scripts\python run.py
-   ```
-   Expected: process starts, crawls configured seeds, writes leads/pages records.
-
-5. **Smoke run dashboard**
-   ```powershell
-   .\.venv\Scripts\python -m uvicorn dashboard_app:app --host 127.0.0.1 --port 8001
-   ```
-   Open `http://127.0.0.1:8001` and confirm login and lead listing.
-
----
-
-## Security & Responsible Use
-
-- Use this tool only on data you are authorized to process.
-- Respect robots directives, platform terms, and applicable laws.
-- Do not use this project for spam, harassment, or unauthorized scraping.
-- Keep credentials out of source control (`.env` should remain uncommitted).
-
----
-
-## Known Limitations
-
-- Current test coverage is utility-heavy; end-to-end coverage can be expanded.
-- Scoring is heuristic and may require tuning per niche.
-- Crawl quality depends on seed quality and provider signal quality.
-- Dynamic/JS-heavy sites may need stronger rendering support if expanded.
-
----
-
-## Suggested Next Improvements
-
-- Split `run.py` into modular components (`crawler`, `scoring`, `storage`, `discovery`)
-- Add structured logging + trace IDs
-- Add integration tests for persistence and crawl flows
-- Add metrics/reporting (success rate, dedupe ratio, lead quality over time)
-
----
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/PRODUCTION_RUNBOOK.md`](docs/PRODUCTION_RUNBOOK.md)
 
 ## License
 
-Add a license file (recommended: MIT) for clearer hiring-manager confidence and open-source clarity.
-
-## Quality & CI
-This repo is set up for CI-driven reliability checks on every PR.
-
-Run this local preflight before push:
-```powershell
-.\.venv\Scripts\python -m ruff check .
-.\.venv\Scripts\python -m black --check .
-.\.venv\Scripts\python -m pytest -q
-```
-
-## Developer Tooling
-```powershell
-.\.venv\Scripts\pip install -r requirements-dev.txt
-.\.venv\Scripts\pre-commit install
-.\.venv\Scripts\pre-commit run --all-files
-```
-
-## Operational Docs
-- `docs/ARCHITECTURE.md`
-- `docs/PRODUCTION_RUNBOOK.md`
-
-## Employment Readiness
-This repository includes baseline standards to support hiring and delegation:
-- Clear onboarding in README/docs
-- CI checks for build/test/lint where applicable
-- Handoff/deploy checklist for repeatable operations
-- Secret-safe configuration via `.env.example` or platform secrets
-
+MIT — see [`LICENSE`](LICENSE).
