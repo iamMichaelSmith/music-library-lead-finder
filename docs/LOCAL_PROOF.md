@@ -6,6 +6,7 @@ Commands used to verify this workspace:
 python3 -m pip install -r requirements.txt
 python3 -m pip install -r requirements-dev.txt
 python3 -m pytest -q
+pytest -q
 python3 -m ruff check .
 python3 -m black --check .
 ```

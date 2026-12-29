@@ -117,7 +117,7 @@ samples/              # sample lead JSONL for demos
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q
+python -m pytest -q
 ruff check .
 black --check .
 ```
